@@ -1,0 +1,47 @@
+name: SonarQ Quality Gate and Sync
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  # STAGE 1: SonarQ Quality Analysis
+  analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 
+
+      - name: SonarCloud (SonarQ) Scan
+        uses: SonarSource/sonarqube-scan-action@v5.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.projectKey=mumerdevops_main-project
+            -Dsonar.organization=mumerdevops
+            -Dsonar.sources=.
+            -Dsonar.host.url=https://sonarcloud.io
+
+  # STAGE 2: Secure Repository Sync
+  sync:
+    needs: analysis # Only triggers if SonarQ scan passes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Mirror to Backup Repository
+        run: |
+          git config --global user.email "muhammadumer5689@gmail.com"
+          git config --global user.name "mumerdevops"
+          
+          git clone "https://x-access-token:${{ secrets.PAT }}@github.com/mumerdevops/backup-project.git" backup-dir
+          cd backup-dir
+          git remote add source-repo "https://x-access-token:${{ secrets.PAT }}@github.com/mumerdevops/main-project.git"
+          git fetch source-repo
+          git checkout main
+          git reset --hard source-repo/main
+          git push origin main --force
